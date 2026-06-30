@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>How SimpleTodo Was Built</title>
+  <style>
+    @page { margin: 20mm 18mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 11pt;
+      line-height: 1.55;
+      color: #1a1a1a;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    h1 { font-size: 26pt; font-weight: 700; margin: 0 0 6px; color: #af2f2f; }
+    h2 {
+      font-size: 15pt;
+      font-weight: 700;
+      margin: 28px 0 10px;
+      padding-bottom: 4px;
+      border-bottom: 2px solid #e6e6e6;
+      page-break-after: avoid;
+    }
+    h3 { font-size: 12pt; margin: 18px 0 8px; page-break-after: avoid; }
+    p { margin: 0 0 10px; }
+    ul, ol { margin: 0 0 12px; padding-left: 22px; }
+    li { margin-bottom: 4px; }
+    code, pre {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, monospace;
+      font-size: 9pt;
+    }
+    pre {
+      background: #f7f7f7;
+      border: 1px solid #e0e0e0;
+      border-radius: 4px;
+      padding: 12px 14px;
+      overflow-x: auto;
+      page-break-inside: avoid;
+      margin: 0 0 14px;
+    }
+    .subtitle { color: #666; font-size: 12pt; margin-bottom: 24px; }
+    .callout {
+      background: #fff8f0;
+      border-left: 4px solid #af2f2f;
+      padding: 10px 14px;
+      margin: 14px 0;
+      page-break-inside: avoid;
+    }
+    .callout strong { color: #af2f2f; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 0 0 16px;
+      font-size: 10pt;
+      page-break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 7px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f5f5f5; font-weight: 600; }
+    .diagram {
+      background: #fafafa;
+      border: 1px solid #e0e0e0;
+      padding: 14px;
+      font-family: monospace;
+      font-size: 9pt;
+      white-space: pre;
+      line-height: 1.35;
+      page-break-inside: avoid;
+      margin: 0 0 16px;
+    }
+    .checklist td:first-child { width: 34%; font-weight: 600; }
+    .page-break { page-break-before: always; }
+    .toc a { color: #af2f2f; text-decoration: none; }
+    .toc li { margin-bottom: 6px; }
+    footer.doc-footer {
+      margin-top: 40px;
+      padding-top: 12px;
+      border-top: 1px solid #e0e0e0;
+      font-size: 9pt;
+      color: #888;
+    }
+  </style>
+</head>
+<body>
+
+<h1>How SimpleTodo Was Built</h1>
+<p class="subtitle">A certainty-first walkthrough of the TodoMVC app, mapped to the <em>Engineering for Certainty</em> skill</p>
+
+<div class="callout">
+  <strong>Skill reference:</strong> This guide follows the doctrine in
+  <code>engineering-for-certainty</code> — TypeScript, pnpm, React + Vite + TanStack Router + Tailwind,
+  TanStack Form, TanStack Query, Zod validation, neverthrow results, domain modules, thin routes,
+  reducer-based flows, and test-first critical paths.
+</div>
+
+<h2>Table of Contents</h2>
+<ol class="toc">
+  <li><a href="#overview">What the app does</a></li>
+  <li><a href="#skill-stack">Skill requirements → stack choices</a></li>
+  <li><a href="#architecture">Architecture at a glance</a></li>
+  <li><a href="#structure">Project structure</a></li>
+  <li><a href="#build-sequence">Frontend build sequence (skill order)</a></li>
+  <li><a href="#layers">Layer-by-layer breakdown</a></li>
+  <li><a href="#data-flow">End-to-end data flow</a></li>
+  <li><a href="#testing">Testing strategy</a></li>
+  <li><a href="#tooling">Tooling and scripts</a></li>
+  <li><a href="#checklist">Skill compliance checklist</a></li>
+  <li><a href="#extend">How to extend the app</a></li>
+</ol>
+
+<h2 id="overview">1. What the app does</h2>
+<p>
+  <strong>SimpleTodo</strong> is a client-only TodoMVC clone. Users can add todos, mark them complete,
+  edit inline, delete items, toggle all, clear completed, and filter by All / Active / Completed.
+  State persists in <code>localStorage</code> and survives page reloads.
+</p>
+<p>There is no backend in this project — persistence is a browser adapter. The same certainty rules
+  (validation at boundaries, explicit errors, discriminated unions) still apply because
+  <code>localStorage</code> is an untrusted external input, just like an HTTP response.</p>
+
+<h2 id="skill-stack">2. Skill requirements → stack choices</h2>
+<p>The <em>Engineering for Certainty</em> skill defines preferred defaults for new projects. SimpleTodo uses them as follows:</p>
+
+<table>
+  <thead>
+    <tr><th>Skill default</th><th>Used in SimpleTodo</th><th>Where / why</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>TypeScript</td><td>Yes</td><td>Entire <code>src/</code> codebase</td></tr>
+    <tr><td>pnpm</td><td>Yes</td><td>Package manager (<code>pnpm-lock.yaml</code>)</td></tr>
+    <tr><td>React + Vite</td><td>Yes</td><td><code>vite.config.ts</code>, <code>main.tsx</code></td></tr>
+    <tr><td>TanStack Router</td><td>Yes</td><td>File-based routes; filters map to URLs (<code>/</code>, <code>/active</code>, <code>/completed</code>)</td></tr>
+    <tr><td>Tailwind CSS</td><td>Yes</td><td><code>index.css</code> imports Tailwind; TodoMVC styles in <code>todomvc.css</code></td></tr>
+    <tr><td>TanStack Form</td><td>Yes</td><td>New-todo input and inline edit forms in <code>TodosFlow.tsx</code></td></tr>
+    <tr><td>TanStack Query</td><td>Wired</td><td><code>QueryClientProvider</code> in <code>main.tsx</code>; ready for server state when a backend is added</td></tr>
+    <tr><td>Zod</td><td>Yes</td><td>Contracts, form validation, storage reads</td></tr>
+    <tr><td>neverthrow</td><td>Yes</td><td><code>Result&lt;T, E&gt;</code> for storage load/save</td></tr>
+    <tr><td><code>@</code> path alias</td><td>Yes</td><td><code>@/modules/todos/...</code> instead of deep relative imports</td></tr>
+    <tr><td>ESLint + Prettier</td><td>Yes</td><td>Flat ESLint config; Prettier with skill-recommended defaults</td></tr>
+    <tr><td>Fastify + Drizzle</td><td>Not used</td><td>No backend in this app; skill applies when you add an API</td></tr>
+  </tbody>
+</table>
+
+<h2 id="architecture">3. Architecture at a glance</h2>
+<p>The skill says: <em>routes stay thin, flows own orchestration, views are presentational, adapters handle I/O.</em></p>
+
+<div class="diagram">┌─────────────────────────────────────────────────────────────┐
+│  Routes (thin)          __root.tsx, index.tsx, active.tsx   │
+│  → read pathname, pass visibility into flow                 │
+└───────────────────────────────┬─────────────────────────────┘
+                                │
+┌───────────────────────────────▼─────────────────────────────┐
+│  Flow (orchestration)       TodosFlow.tsx                   │
+│  → useTodos hook, TanStack Form, dispatch reducer actions    │
+│  → exhaustive status matching (error | loaded)              │
+└───────┬───────────────────────────────┬─────────────────────┘
+        │                               │
+┌───────▼──────────┐           ┌────────▼────────────────────┐
+│  Views           │           │  Domain + adapters            │
+│  TodoAppView     │           │  todos.contracts.ts (Zod)     │
+│  TodoInputView   │           │  todos.reducer.ts (pure logic)│
+│  TodoListView    │           │  todos.storage.ts (Result)    │
+│  TodoFooterView  │           │  todos.errors.ts              │
+└──────────────────┘           └───────────────────────────────┘</div>
+
+<h3>Key architectural rules applied</h3>
+<ul>
+  <li><strong>Trust boundaries:</strong> <code>localStorage</code> JSON is parsed and validated with <code>TodoModelSchema.safeParse()</code> before entering domain state.</li>
+  <li><strong>No throws for expected failures:</strong> storage returns <code>Result&lt;TodoModel, TodosStorageError&gt;</code>.</li>
+  <li><strong>Discriminated unions:</strong> <code>TodosAction</code>, <code>TodosStorageError</code>, and <code>TodosStatus</code> all use <code>type</code> / <code>status</code> tags with exhaustive <code>switch</code> handling.</li>
+  <li><strong>Reducer over scattered useState:</strong> all todo transitions live in <code>todosReducer</code>.</li>
+  <li><strong>Forms validated with Zod:</strong> <code>newTodoTitleSchema</code> on submit; user-facing messages, not raw Zod errors.</li>
+</ul>
+
+<div class="page-break"></div>
+
+<h2 id="structure">4. Project structure</h2>
+<pre>simpletodo/
+├── src/
+│   ├── main.tsx                 # App bootstrap (Router + QueryClient)
+│   ├── index.css                # Tailwind + TodoMVC styles
+│   ├── routes/                  # TanStack Router file routes (thin)
+│   │   ├── __root.tsx
+│   │   ├── index.tsx
+│   │   ├── active.tsx
+│   │   └── completed.tsx
+│   ├── modules/todos/           # Domain module (skill: organize by domain)
+│   │   ├── todos.contracts.ts   # Zod schemas + pure helpers
+│   │   ├── todos.errors.ts      # Discriminated error variants
+│   │   ├── todos.reducer.ts     # Pure state transitions
+│   │   ├── todos.storage.ts     # localStorage adapter (Result)
+│   │   ├── use-todos.ts         # Hook: load, persist, status union
+│   │   ├── TodosFlow.tsx        # Orchestration + forms
+│   │   ├── views/               # Presentational components
+│   │   │   ├── TodoAppView.tsx
+│   │   │   ├── TodoInputView.tsx
+│   │   │   ├── TodoListView.tsx
+│   │   │   └── TodoFooterView.tsx
+│   │   └── *.test.ts(x)         # Tests mirror module files
+│   └── lib/zod-messages.ts      # Shared Zod → user message helper
+├── e2e/todos.spec.ts            # Playwright E2E
+├── eslint.config.js
+├── prettier.config.js
+└── vite.config.ts</pre>
+
+<h2 id="build-sequence">5. Frontend build sequence (skill order)</h2>
+<p>The skill prescribes this order for web features. SimpleTodo follows it:</p>
+<ol>
+  <li><strong>Plan / gap review</strong> — TodoMVC feature set: CRUD, filters, persistence, inline edit.</li>
+  <li><strong>Shared contracts</strong> — <code>todos.contracts.ts</code> defines <code>TodoEntry</code>, <code>TodoModel</code>, visibility enum, and helpers.</li>
+  <li><strong>Adapter tests</strong> — <code>todos.storage.test.ts</code> covers load/save, invalid JSON, empty storage.</li>
+  <li><strong>Reducer / flow tests</strong> — <code>todos.reducer.test.ts</code> and <code>TodosFlow.test.tsx</code>.</li>
+  <li><strong>View / component tests</strong> — covered via flow integration tests (render + user events).</li>
+  <li><strong>Implementation inward</strong> — contracts → errors → reducer → storage → hook → flow → views → routes.</li>
+  <li><strong>E2E</strong> — <code>e2e/todos.spec.ts</code> exercises add, complete, and filter in a real browser.</li>
+</ol>
+
+<h2 id="layers">6. Layer-by-layer breakdown</h2>
+
+<h3>6.1 Contracts — <code>todos.contracts.ts</code></h3>
+<p>Single source of truth for shapes and validation:</p>
+<pre>export const TodoEntrySchema = z.object({
+  id: z.number().int().nonnegative(),
+  description: z.string(),
+  completed: z.boolean(),
+  editing: z.boolean(),
+});
+
+export const newTodoTitleSchema = z
+  .string()
+  .trim()
+  .min(1, 'What needs to be done?');</pre>
+<p>Also includes pure helpers: <code>filterEntries</code>, <code>countActive</code>, <code>visibilityFromPath</code>, <code>pathFromVisibility</code>. Keeping these out of components makes them easy to unit test and reuse.</p>
+
+<h3>6.2 Errors — <code>todos.errors.ts</code></h3>
+<p>Module-owned, discriminated error variants (skill: one error file per domain):</p>
+<pre>export type TodosStorageError =
+  | { type: 'invalid_stored_state' }
+  | { type: 'storage_unavailable' };</pre>
+<p>Small factory helpers (<code>invalidStoredStateError()</code>) keep construction consistent.</p>
+
+<h3>6.3 Reducer — <code>todos.reducer.ts</code></h3>
+<p>Pure function; no side effects, no I/O. Actions are a discriminated union:</p>
+<pre>export type TodosAction =
+  | { type: 'hydrate'; model: TodoModel }
+  | { type: 'add'; title: string }
+  | { type: 'check'; id: number; completed: boolean }
+  | ...;</pre>
+<p>The default branch uses <code>const _exhaustive: never = action</code> so TypeScript forces you to handle every new action.</p>
+
+<h3>6.4 Storage adapter — <code>todos.storage.ts</code></h3>
+<p>Boundary between browser storage and domain. Uses neverthrow:</p>
+<pre>export function loadTodoModel(storage: Storage): Result&lt;TodoModel, TodosStorageError&gt; {
+  const raw = storage.getItem(TODOS_STORAGE_KEY);
+  const parsed = TodoModelSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) return err(invalidStoredStateError());
+  return ok(parsed.data);
+}</pre>
+<p><code>Storage</code> is injected (not read from globals inside the function body beyond the parameter), which makes tests use an in-memory fake.</p>
+
+<h3>6.5 Hook — <code>use-todos.ts</code></h3>
+<p>Bridges adapter + reducer + React lifecycle. Exposes a <strong>status union</strong> (skill requirement):</p>
+<pre>export type TodosStatus =
+  | { status: 'error'; message: string }
+  | { status: 'loaded'; model: TodoModel; dispatch: ... };</pre>
+<p>Two <code>useEffect</code> hooks, each with a comment explaining why it exists:</p>
+<ul>
+  <li>Persist model to <code>localStorage</code> after changes (skip first render to avoid overwriting on hydrate).</li>
+  <li>Sync visibility from the active route into reducer state.</li>
+</ul>
+
+<h3>6.6 Flow — <code>TodosFlow.tsx</code></h3>
+<p>Orchestration layer. Responsibilities:</p>
+<ul>
+  <li>Call <code>useTodos(visibility)</code> and exhaustively match <code>status</code>.</li>
+  <li>Wire TanStack Form for new todo + inline edit with Zod validation on submit.</li>
+  <li>Compute derived values (<code>itemsLeft</code>, <code>visibleEntries</code>) and pass props to views.</li>
+  <li>Dispatch reducer actions from event handlers — views never mutate state directly.</li>
+</ul>
+
+<h3>6.7 Views — <code>views/*.tsx</code></h3>
+<p>Presentational only: props in, callbacks out. Example — <code>TodoInputView</code> receives <code>value</code>, <code>onChange</code>, <code>onSubmit</code>, and optional <code>validationMessage</code>. No reducer, no storage, no routing logic.</p>
+
+<h3>6.8 Routes — <code>routes/</code></h3>
+<p>Intentionally thin. <code>__root.tsx</code> reads the pathname, derives visibility, and renders <code>&lt;TodosFlow visibility={visibility} /&gt;</code>. Child route files (<code>index.tsx</code>, <code>active.tsx</code>, <code>completed.tsx</code>) exist for URL matching but render nothing — the root layout owns the UI.</p>
+
+<div class="page-break"></div>
+
+<h2 id="data-flow">7. End-to-end data flow</h2>
+
+<h3>Adding a todo</h3>
+<ol>
+  <li>User types in <code>TodoInputView</code> → <code>onChange</code> updates TanStack Form + dispatches <code>update_field</code>.</li>
+  <li>User presses Enter → form <code>onSubmit</code> runs <code>newTodoTitleSchema.safeParse</code>.</li>
+  <li>On success → dispatch <code>{ type: 'add', title }</code> → reducer appends entry, clears field, increments <code>uid</code>.</li>
+  <li><code>useEffect</code> sees model change → <code>saveTodoModel(localStorage, model)</code>.</li>
+</ol>
+
+<h3>Filtering todos</h3>
+<ol>
+  <li>User clicks "Active" link → TanStack Router navigates to <code>/active</code>.</li>
+  <li>Root reads pathname → <code>visibilityFromPath('/active')</code> → <code>TODO_VISIBILITY.active</code>.</li>
+  <li><code>useTodos</code> effect dispatches <code>set_visibility</code>.</li>
+  <li><code>filterEntries(model.entries, visibility)</code> in flow → list re-renders with filtered items.</li>
+</ol>
+
+<h3>Loading on refresh</h3>
+<ol>
+  <li><code>useTodos</code> calls <code>loadTodoModel(localStorage)</code> once on mount.</li>
+  <li>Valid JSON + schema → hydrate reducer with saved model.</li>
+  <li>Invalid JSON → return <code>invalid_stored_state</code> → silently start fresh (empty model).</li>
+  <li>Storage blocked → return error status with user-facing message.</li>
+</ol>
+
+<h2 id="testing">8. Testing strategy</h2>
+<p>The skill mandates TDD for critical paths. SimpleTodo test layers:</p>
+
+<table>
+  <thead>
+    <tr><th>File</th><th>What it proves</th><th>Skill alignment</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>todos.reducer.test.ts</code></td>
+      <td>Add, check, check_all, delete_completed, set_visibility</td>
+      <td>Domain logic tested before/with UI</td>
+    </tr>
+    <tr>
+      <td><code>todos.storage.test.ts</code></td>
+      <td>Load empty, load valid, load invalid, save round-trip</td>
+      <td>Boundary validation + Result errors</td>
+    </tr>
+    <tr>
+      <td><code>TodosFlow.test.tsx</code></td>
+      <td>Add todo, filter active, saved state + route selection</td>
+      <td>Flow orchestration + router integration</td>
+    </tr>
+    <tr>
+      <td><code>e2e/todos.spec.ts</code></td>
+      <td>Full browser: add, complete, filter links</td>
+      <td>E2E for user-critical path</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Test naming follows given/when/then: <em>"given empty field when add then keeps entries unchanged"</em>.</p>
+
+<p>Run tests:</p>
+<pre>pnpm test:unit      # Vitest — reducer, storage, flow
+pnpm test:e2e       # Playwright — browser E2E</pre>
+
+<h2 id="tooling">9. Tooling and scripts</h2>
+<table>
+  <thead><tr><th>Script</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>pnpm dev</code></td><td>Vite dev server with HMR</td></tr>
+    <tr><td><code>pnpm build</code></td><td>Typecheck + production bundle</td></tr>
+    <tr><td><code>pnpm lint</code> / <code>lint:fix</code></td><td>ESLint (typescript-eslint, exhaustiveness, consistent-type-imports)</td></tr>
+    <tr><td><code>pnpm format</code> / <code>format:check</code></td><td>Prettier (printWidth 100, singleQuote, trailingComma all)</td></tr>
+    <tr><td><code>pnpm test:unit</code></td><td>Vitest in jsdom</td></tr>
+    <tr><td><code>pnpm test:e2e</code></td><td>Playwright against preview server</td></tr>
+  </tbody>
+</table>
+
+<h3>Styling note</h3>
+<p>TodoMVC CSS assumes <code>box-sizing: content-box</code> on the footer. Tailwind preflight sets global <code>border-box</code>, which caused footer text clipping. Fix: add <code>box-sizing: content-box</code> to <code>.footer</code> in <code>todomvc.css</code>.</p>
+
+<div class="page-break"></div>
+
+<h2 id="checklist">10. Skill compliance checklist</h2>
+<p>Use this table to verify you understand how each skill rule maps to the codebase:</p>
+
+<table class="checklist">
+  <thead><tr><th>Skill requirement</th><th>How SimpleTodo satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td>Validate external input at boundary</td><td><code>TodoModelSchema.safeParse</code> on storage reads; <code>newTodoTitleSchema</code> on form submit</td></tr>
+    <tr><td>User-facing validation messages</td><td>"What needs to be done?" — not raw Zod issue objects</td></tr>
+    <tr><td>Result for expected failures</td><td><code>loadTodoModel</code> / <code>saveTodoModel</code> return <code>Result</code></td></tr>
+    <tr><td>Discriminated unions + exhaustiveness</td><td>Actions, errors, hook status — all use exhaustive switches</td></tr>
+    <tr><td>Routes/screens stay thin</td><td>Routes only derive visibility; no business logic</td></tr>
+    <tr><td>Flows own orchestration</td><td><code>TodosFlow.tsx</code> coordinates hook, forms, views, dispatch</td></tr>
+    <tr><td>Views are presentational</td><td><code>views/*</code> — props in, callbacks out</td></tr>
+    <tr><td>Reducer over multiple useState</td><td>Single <code>todosReducer</code> for all transitions</td></tr>
+    <tr><td>TanStack Form + Zod</td><td>New todo and inline edit forms</td></tr>
+    <tr><td>Hook status unions</td><td><code>TodosStatus: error | loaded</code></td></tr>
+    <tr><td>Domain module structure</td><td><code>src/modules/todos/</code> with contracts, errors, reducer, storage, hook, flow, views</td></tr>
+    <tr><td><code>@</code> path alias</td><td>Configured in <code>vite.config.ts</code> and tsconfig</td></tr>
+    <tr><td>Tests for critical paths</td><td>Reducer, storage, flow, E2E</td></tr>
+    <tr><td>ESLint + Prettier separation</td><td>ESLint for correctness; Prettier for formatting only</td></tr>
+    <tr><td>useEffect comments</td><td>Each effect in <code>use-todos.ts</code> and <code>TodosFlow.tsx</code> has a why-comment</td></tr>
+  </tbody>
+</table>
+
+<h2 id="extend">11. How to extend the app</h2>
+
+<h3>Add a backend (Fastify + Drizzle — skill defaults)</h3>
+<ol>
+  <li>Create <code>apps/api/src/modules/todos/</code> with <code>todos.route.ts</code>, <code>todos.service.ts</code>, <code>todos.repository.ts</code>.</li>
+  <li>Move shared schemas to a contracts package; validate request/response with Zod at route boundary.</li>
+  <li>Replace <code>todos.storage.ts</code> with an API adapter module; wire TanStack Query mutations/queries in a hook.</li>
+  <li>Keep reducer for optimistic UI or move fully to query cache — but keep views presentational.</li>
+</ol>
+
+<h3>Add a new todo action (e.g. "archive")</h3>
+<ol>
+  <li>Add variant to <code>TodosAction</code> union in <code>todos.reducer.ts</code>.</li>
+  <li>Handle it in reducer switch (compiler will error until you do).</li>
+  <li>Write reducer test first (TDD).</li>
+  <li>Wire dispatch from flow/view.</li>
+  <li>Update <code>TodoModelSchema</code> if persisted shape changes.</li>
+</ol>
+
+<h3>Add a new filter route</h3>
+<ol>
+  <li>Add value to <code>TODO_VISIBILITY</code> and <code>TodoVisibilitySchema</code>.</li>
+  <li>Update <code>visibilityFromPath</code> and <code>pathFromVisibility</code> (exhaustive switch).</li>
+  <li>Create route file under <code>src/routes/</code>.</li>
+  <li>Add filter link in <code>TodoFooterView</code> via flow props.</li>
+</ol>
+
+<h2>Quick reference — commands to run the app</h2>
+<pre>cd simpletodo
+pnpm install
+pnpm dev          # http://localhost:5173
+pnpm test:unit    # run unit tests
+pnpm test:e2e     # run E2E (builds preview server automatically)</pre>
+
+<footer class="doc-footer">
+  Generated for the SimpleTodo project — Engineering for Certainty skill walkthrough.
+</footer>
+
+</body>
+</html>

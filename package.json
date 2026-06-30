@@ -1,0 +1,33 @@
+{
+  "name": "simpletodo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "dev:web": "pnpm --filter @simpletodo/web dev",
+    "dev:api": "pnpm --filter @simpletodo/api dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "pnpm -r test:unit",
+    "test:integration": "pnpm --filter @simpletodo/api test:integration",
+    "test:e2e": "pnpm --filter @simpletodo/web test:e2e",
+    "preview": "pnpm --filter @simpletodo/web preview"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.12.3",
+    "eslint": "^10.5.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.6.0",
+    "pdfkit": "^0.19.1",
+    "prettier": "^3.8.4",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.61.1"
+  }
+}

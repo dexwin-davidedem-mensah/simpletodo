@@ -1,0 +1,1 @@
+{"root":["./src/todos/check-all-todos.request.ts","./src/todos/create-todo.request.ts","./src/todos/index.ts","./src/todos/list-todos.response.ts","./src/todos/todo-entry.response.ts","./src/todos/todo-entry.schema.ts","./src/todos/update-todo.request.ts"],"version":"6.0.3"}
